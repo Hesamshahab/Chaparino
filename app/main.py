@@ -38,7 +38,7 @@ async def verify_api_key(api_key: str = Security(api_key_header)):
 # ۲. اعمال وابستگی (Dependency) به روت تک‌ارسال
 @app.post("/send/single")
 async def single_send(
-    provider: str = Form(...), # 'sms' or 'bale'
+    provider: str = Form(...), # 'sms', 'bale' or 'farazsms'
     template: str = Form(...),
     phone: str = Form(...),
     params: str = Form("{}"), # JSON string of variables like {"name": "Amir"}
@@ -50,6 +50,11 @@ async def single_send(
         
         if provider == "bale":
             res = hub.send_bale(phone, message_text)
+        elif provider == "farazsms":
+            if template == "otp" and hub.farazsms_pattern:
+                res = hub.send_farazsms_pattern(phone, extra_params)
+            else:
+                res = hub.send_farazsms(phone, message_text)
         else:
             res = hub.send_sms(phone, message_text)
         return {"status": "success", "response": res}
@@ -64,7 +69,12 @@ async def bulk_send(
     file: UploadFile = File(...),
     api_key: str = Depends(verify_api_key) # 👈 قفل شدن روت
 ):
-    provider_func = hub.send_bale if provider == "bale" else hub.send_sms
+    if provider == "bale":
+        provider_func = hub.send_bale
+    elif provider == "farazsms":
+        provider_func = hub.send_farazsms
+    else:
+        provider_func = hub.send_sms
     try:
         results = process_bulk_dispatch(file.file, provider_func, template)
         return {"total": len(results), "details": results}
